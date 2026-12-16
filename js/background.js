@@ -3,6 +3,7 @@ console.log("background is done!");
 // 引入需要的库
 importScripts("moment.min.js");
 importScripts("axios.min.js");
+importScripts("webdav.js");
 
 let emojiReg = /[\uD83C|\uD83D|\uD83E][\uDC00-\uDFFF][\u200D|\uFE0F]|[\uD83C|\uD83D|\uD83E][\uDC00-\uDFFF]|[0-9|*|#]\uFE0F\u20E3|[0-9|#]\u20E3|[\u203C-\u3299]\uFE0F\u200D|[\u203C-\u3299]\uFE0F|[\u2122-\u2B55]|\u303D|[\A9|\AE]\u3030|\uA9|\uAE|\u3030/gi;
 let handleGithubGistLog = [];
@@ -79,6 +80,26 @@ chrome.alarms.create("checkAutoSyncGitee", {delayInMinutes: 70, periodInMinutes:
 
 // 创建定时同步github任务，至于是否真的同步，要看设置
 chrome.alarms.create("checkAutoSyncGithub", {delayInMinutes: 90, periodInMinutes: 90});
+
+// 创建定时同步webdav任务，至于是否真的同步，要看设置
+chrome.alarms.create("checkAutoSyncWebdav", {delayInMinutes: 80, periodInMinutes: 80});
+
+// 检查是否同步webdav
+function checkAutoSyncWebdav() {
+    console.log("检查webdav是否同步")
+    chrome.storage.local.get(null, function (items) {
+        if (items.webdavSkipAutoPush) {
+            chrome.storage.local.remove("webdavSkipAutoPush");
+            return;
+        }
+        if (items.autoSync !== true) {
+            return;
+        }
+        if (WebDavSync.hasConfigFromStorage(items)) {
+            WebDavSync.pushLocalToWebdav({source: "auto"});
+        }
+    });
+}
 
 // 检查是否同步github的gist
 function checkAutoSyncGithub() {
@@ -753,6 +774,12 @@ function getShardings(cb) {
         delete items.giteeGistToken
         delete items.githubGistId
         delete items.githubGistToken
+        delete items.webdavUrl
+        delete items.webdavFilename
+        delete items.webdavUsername
+        delete items.webdavPassword
+        delete items.handleWebdavStatus
+        delete items.webdavSkipAutoPush
         if (tabGroupsStr.length > 0) {
             items["tabGroups"] = JSON.parse(tabGroupsStr)
         }
@@ -770,6 +797,7 @@ chrome.idle.onStateChanged.addListener(function (newState) {
         if (isLock) {
             chrome.alarms.create("checkAutoSyncGitee", {delayInMinutes: 70, periodInMinutes: 70});
             chrome.alarms.create("checkAutoSyncGithub", {delayInMinutes: 90, periodInMinutes: 90});
+            chrome.alarms.create("checkAutoSyncWebdav", {delayInMinutes: 80, periodInMinutes: 80});
             isLock = false;
         }
     }
@@ -793,6 +821,10 @@ chrome.alarms.onAlarm.addListener(function (alarm) {
     if (alarm.name === "checkAutoSyncGithub") {
         console.log("自动同步github")
         checkAutoSyncGithub();
+    }
+    if (alarm.name === "checkAutoSyncWebdav") {
+        console.log("自动同步webdav")
+        checkAutoSyncWebdav();
     }
     if (alarm.name === "inTimeSync") {
         // console.log("实时同步触发")
@@ -1212,6 +1244,18 @@ async function subtractAll() {
         startPushToGiteeGist();
         await safeOperation.subtractAll();
         console.log('Current value after subtracting all:', safeOperation.getValue());
+        chrome.storage.local.get(null, function (items) {
+            if (items.webdavSkipAutoPush) {
+                chrome.storage.local.remove("webdavSkipAutoPush");
+                return;
+            }
+            if (items.autoSync !== true) {
+                return;
+            }
+            if (WebDavSync.hasConfigFromStorage(items)) {
+                WebDavSync.pushLocalToWebdav({source: "auto"});
+            }
+        });
     }
 }
 

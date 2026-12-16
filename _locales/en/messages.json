@@ -457,5 +457,104 @@
 	},
 	"noDelTabs": {
 		"message": "No tab groups have been deleted yet, or you deleted them all..."
+	},
+	"pushToWebdav": {
+		"message": "Push to WebDAV"
+	},
+	"pullFromWebdav": {
+		"message": "Pull from WebDAV"
+	},
+	"webdavSection": {
+		"message": "WebDAV Sync Settings"
+	},
+	"webdavUrl": {
+		"message": "WebDAV Directory URL"
+	},
+	"webdavFilename": {
+		"message": "WebDAV File Name"
+	},
+	"webdavUsername": {
+		"message": "WebDAV Username"
+	},
+	"webdavPassword": {
+		"message": "WebDAV Password"
+	},
+	"webdavTestConnection": {
+		"message": "Test Connection"
+	},
+	"webdavTestSuccess": {
+		"message": "WebDAV connection succeeded"
+	},
+	"webdavTestFailed": {
+		"message": "WebDAV connection failed"
+	},
+	"webdavConfigMissing": {
+		"message": "Please configure the WebDAV directory URL in options first"
+	},
+	"webdavPushing": {
+		"message": "Pushing to WebDAV, please wait!"
+	},
+	"webdavPulling": {
+		"message": "Pulling from WebDAV, please wait!"
+	},
+	"clickPushToWebdav": {
+		"message": "Manually push to WebDAV"
+	},
+	"autoPushToWebdav": {
+		"message": "Auto push to WebDAV"
+	},
+	"clickPullFromWebdav": {
+		"message": "Manually pull from WebDAV"
+	},
+	"startPushToWebdavTask": {
+		"message": "Start pushing to WebDAV"
+	},
+	"startPullFromWebdavTask": {
+		"message": "Start pulling from WebDAV"
+	},
+	"endPushToWebdavTask": {
+		"message": "Push to WebDAV finished"
+	},
+	"endPullFromWebdavTask": {
+		"message": "Pull from WebDAV finished"
+	},
+	"webdavPushSuccess": {
+		"message": "WebDAV push succeeded"
+	},
+	"webdavPushFailed": {
+		"message": "WebDAV push failed"
+	},
+	"webdavPullSuccess": {
+		"message": "WebDAV pull succeeded"
+	},
+	"webdavPullFailed": {
+		"message": "WebDAV pull failed"
+	},
+	"webdavWriteLocal": {
+		"message": "Writing local data"
+	},
+	"webdavAuthFailed": {
+		"message": "WebDAV authentication failed, please check username and password"
+	},
+	"webdavFileNotFound": {
+		"message": "WebDAV backup file not found"
+	},
+	"webdavDirMissing": {
+		"message": "WebDAV directory does not exist"
+	},
+	"webdavDirCreated": {
+		"message": "WebDAV directory created"
+	},
+	"webdavNetworkError": {
+		"message": "Network error"
+	},
+	"webdavTimeout": {
+		"message": "Request timed out"
+	},
+	"webdavInvalidData": {
+		"message": "Invalid remote data format"
+	},
+	"webdavBusy": {
+		"message": "A WebDAV sync task is already running"
 	}
 }

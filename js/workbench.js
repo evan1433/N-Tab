@@ -79,6 +79,11 @@
                                 <li id="pullFromGiteeGist"><a
                                         href="#">${chrome.i18n.getMessage("pullFromGiteeGist")}</a></li>
                                 <li role="separator" class="divider"></li>
+                                <li id="pushToWebdav"><a href="#">${chrome.i18n.getMessage("pushToWebdav")}</a>
+                                </li>
+                                <li id="pullFromWebdav"><a
+                                        href="#">${chrome.i18n.getMessage("pullFromWebdav")}</a></li>
+                                <li role="separator" class="divider"></li>
                                 <li><a href="#">${chrome.i18n.getMessage("autoSync")} <input id="autoSync"
                                             data-size="mini" type="checkbox"></a></li>
                             </ul>
@@ -694,6 +699,53 @@ https://www.google.com | Google
             } else {
                 console.log("no");
                 showAlert(`${chrome.i18n.getMessage("showError")}`, `${chrome.i18n.getMessage("importTextareaTip")}`)
+            }
+        });
+
+        // 响应推送到webdav的动作
+        document.getElementById('pushToWebdav').addEventListener('click', function () {
+            let confirm = prompt(`${chrome.i18n.getMessage("confirmKey")}`, `${chrome.i18n.getMessage("confirmValue")}`);
+            if (confirm !== null && (confirm.trim() === "确定" || confirm.trim() === "confirm")) {
+                chrome.storage.local.get(null, function (storage) {
+                    if (!WebDavSync.hasConfigFromStorage(storage)) {
+                        showAlert(`${chrome.i18n.getMessage("showError")}`, `${chrome.i18n.getMessage("webdavConfigMissing")}` + "\n" + `${chrome.i18n.getMessage("goToOptions")}`);
+                        return;
+                    }
+                    WebDavSync.pushLocalToWebdav({source: "manual"}).then(function (result) {
+                        if (result.ok) {
+                            showAlert(`${chrome.i18n.getMessage("pushToWebdav")}`, `${chrome.i18n.getMessage("webdavPushSuccess")}`);
+                        } else {
+                            showAlert(`${chrome.i18n.getMessage("showError")}`, `${chrome.i18n.getMessage("webdavPushFailed")}-->${WebDavSync.describeError(result)}`);
+                        }
+                    });
+                });
+            } else if (confirm !== null) {
+                showAlert(`${chrome.i18n.getMessage("showError")}`, `${chrome.i18n.getMessage("importTextareaTip")}`);
+            }
+        });
+
+        // 响应从webdav拉取的动作
+        document.getElementById('pullFromWebdav').addEventListener('click', function () {
+            let confirm = prompt(`${chrome.i18n.getMessage("confirmKey")}`, `${chrome.i18n.getMessage("confirmValue")}`);
+            if (confirm !== null && (confirm.trim() === "确定" || confirm.trim() === "confirm")) {
+                chrome.storage.local.get(null, function (storage) {
+                    if (!WebDavSync.hasConfigFromStorage(storage)) {
+                        showAlert(`${chrome.i18n.getMessage("showError")}`, `${chrome.i18n.getMessage("webdavConfigMissing")}` + "\n" + `${chrome.i18n.getMessage("goToOptions")}`);
+                        return;
+                    }
+                    WebDavSync.pullFromWebdav().then(function (result) {
+                        if (result.ok) {
+                            showAlert(`${chrome.i18n.getMessage("pullFromWebdav")}`, `${chrome.i18n.getMessage("webdavPullSuccess")}`);
+                            $('#alertModal').one('hidden.bs.modal', function () {
+                                refresh();
+                            });
+                        } else {
+                            showAlert(`${chrome.i18n.getMessage("showError")}`, `${chrome.i18n.getMessage("webdavPullFailed")}-->${WebDavSync.describeError(result)}`);
+                        }
+                    });
+                });
+            } else if (confirm !== null) {
+                showAlert(`${chrome.i18n.getMessage("showError")}`, `${chrome.i18n.getMessage("importTextareaTip")}`);
             }
         });
 
@@ -1662,6 +1714,12 @@ https://www.google.com | Google
             delete items.giteeGistToken
             delete items.githubGistId
             delete items.githubGistToken
+            delete items.webdavUrl
+            delete items.webdavFilename
+            delete items.webdavUsername
+            delete items.webdavPassword
+            delete items.handleWebdavStatus
+            delete items.webdavSkipAutoPush
             if (tabGroupsStr.length > 0) {
                 items["tabGroups"] = JSON.parse(tabGroupsStr)
             }
@@ -2249,6 +2307,18 @@ https://www.google.com | Google
             if (storage.giteeGistToken) {
                 document.getElementById("giteeToken").value = storage.giteeGistToken
             }
+            if (storage.webdavUrl) {
+                document.getElementById("webdavUrl").value = storage.webdavUrl
+            }
+            if (storage.webdavFilename) {
+                document.getElementById("webdavFilename").value = storage.webdavFilename
+            }
+            if (storage.webdavUsername) {
+                document.getElementById("webdavUsername").value = storage.webdavUsername
+            }
+            if (storage.webdavPassword) {
+                document.getElementById("webdavPassword").value = storage.webdavPassword
+            }
         });
         document.getElementById("options").innerHTML = `
             <div class="option">
@@ -2295,6 +2365,46 @@ https://www.google.com | Google
               </div>
             </div>
             <hr>
+            <div class="option">
+                <div class="desc">
+                    <p>${chrome.i18n.getMessage("webdavSection")}</p>
+                </div>
+            </div>
+            <div class="form-group row">
+              <label for="webdavUrl" class="col-sm-2 control-label">${chrome.i18n.getMessage("webdavUrl")}:</label>
+              <div class="col-sm-5">
+                <input type="text" class="form-control" id="webdavUrl" placeholder="${chrome.i18n.getMessage("input")}${chrome.i18n.getMessage("webdavUrl")}">
+              </div>
+            </div>
+            <div class="form-group row">
+              <label for="webdavFilename" class="col-sm-2 control-label">${chrome.i18n.getMessage("webdavFilename")}:</label>
+              <div class="col-sm-5">
+                <input type="text" class="form-control" id="webdavFilename" placeholder="n-tab-backup.json">
+              </div>
+            </div>
+            <div class="form-group row">
+              <label for="webdavUsername" class="col-sm-2 control-label">${chrome.i18n.getMessage("webdavUsername")}:</label>
+              <div class="col-sm-5">
+                <input type="text" class="form-control" id="webdavUsername" autocomplete="off" placeholder="${chrome.i18n.getMessage("input")}${chrome.i18n.getMessage("webdavUsername")}">
+              </div>
+            </div>
+            <div class="form-group row">
+              <label for="webdavPassword" class="col-sm-2 control-label">${chrome.i18n.getMessage("webdavPassword")}:</label>
+              <div class="col-sm-5">
+                <div class="input-group">
+                  <input type="password" class="form-control" id="webdavPassword" autocomplete="new-password" placeholder="${chrome.i18n.getMessage("input")}${chrome.i18n.getMessage("webdavPassword")}">
+                  <div class="input-group-addon">
+                    <span class="glyphicon glyphicon-eye-open" id="changeEye3"></span>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="form-group row">
+              <div class="col-sm-offset-2 col-sm-5">
+                <button id="testWebdav" type="button" class="btn btn-default">${chrome.i18n.getMessage("webdavTestConnection")}</button>
+              </div>
+            </div>
+            <hr>
             <button id="save">${chrome.i18n.getMessage("saveButtonValue")}</button>
             <div id="saved">${chrome.i18n.getMessage("savedValue")}</div>
         `
@@ -2314,11 +2424,17 @@ https://www.google.com | Google
             let openBackgroundAfterSendTab = document.querySelector('input[name="openBackgroundAfterSendTab"]:checked').value;
             let githubGistToken = document.getElementById("githubToken").value
             let giteeGistToken = document.getElementById("giteeToken").value
+            let webdavUrl = document.getElementById("webdavUrl").value.trim()
+            let webdavFilename = document.getElementById("webdavFilename").value.trim()
+            let webdavUsername = document.getElementById("webdavUsername").value.trim()
+            let webdavPassword = document.getElementById("webdavPassword").value
 
             chrome.storage.local.set({
                 options: {
                     deleteTabOnOpen: deleteTabOnOpen, openBackgroundAfterSendTab: openBackgroundAfterSendTab
-                }, githubGistToken: githubGistToken, giteeGistToken: giteeGistToken
+                }, githubGistToken: githubGistToken, giteeGistToken: giteeGistToken,
+                webdavUrl: webdavUrl, webdavFilename: webdavFilename,
+                webdavUsername: webdavUsername, webdavPassword: webdavPassword
             }, function () { // show "settings saved" notice thing
                 document.getElementById('saved').style.display = 'block';
                 window.setTimeout(function () {
@@ -2349,6 +2465,33 @@ https://www.google.com | Google
                 passwordInput.type = "password";
                 visibilityIcon.className = "glyphicon glyphicon-eye-open";
             }
+        });
+        document.getElementById('changeEye3').addEventListener('click', function () {
+            let passwordInput = document.getElementById("webdavPassword");
+            let visibilityIcon = document.getElementById("changeEye3");
+
+            if (passwordInput.type === "password") {
+                passwordInput.type = "text";
+                visibilityIcon.className = "glyphicon glyphicon-eye-close";
+            } else {
+                passwordInput.type = "password";
+                visibilityIcon.className = "glyphicon glyphicon-eye-open";
+            }
+        });
+        document.getElementById('testWebdav').addEventListener('click', function () {
+            WebDavSync.testConnection({
+                webdavUrl: document.getElementById("webdavUrl").value.trim(),
+                webdavFilename: document.getElementById("webdavFilename").value.trim(),
+                webdavUsername: document.getElementById("webdavUsername").value.trim(),
+                webdavPassword: document.getElementById("webdavPassword").value
+            }).then(function (result) {
+                if (result.ok) {
+                    showAlert(`${chrome.i18n.getMessage("webdavTestConnection")}`, `${chrome.i18n.getMessage("webdavTestSuccess")}`);
+                } else {
+                    let detail = result.detail ? `-->${result.detail}` : "";
+                    showAlert(`${chrome.i18n.getMessage("webdavTestConnection")}`, `${chrome.i18n.getMessage("webdavTestFailed")}-->${WebDavSync.describeError(result)}${detail}`);
+                }
+            });
         });
     }
 

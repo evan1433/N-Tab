@@ -457,5 +457,104 @@
 	},
 	"noDelTabs": {
 		"message": "回收站空空如也！"
+	},
+	"pushToWebdav": {
+		"message": "推送到WebDAV"
+	},
+	"pullFromWebdav": {
+		"message": "从WebDAV拉取"
+	},
+	"webdavSection": {
+		"message": "WebDAV同步配置"
+	},
+	"webdavUrl": {
+		"message": "WebDAV 目录 URL"
+	},
+	"webdavFilename": {
+		"message": "WebDAV 文件名"
+	},
+	"webdavUsername": {
+		"message": "WebDAV 用户名"
+	},
+	"webdavPassword": {
+		"message": "WebDAV 密码"
+	},
+	"webdavTestConnection": {
+		"message": "测试连接"
+	},
+	"webdavTestSuccess": {
+		"message": "WebDAV 连接成功"
+	},
+	"webdavTestFailed": {
+		"message": "WebDAV 连接失败"
+	},
+	"webdavConfigMissing": {
+		"message": "请先在配置页填写 WebDAV 目录 URL"
+	},
+	"webdavPushing": {
+		"message": "正在推送到WebDAV，请稍等！"
+	},
+	"webdavPulling": {
+		"message": "正在从WebDAV拉取，请稍等！"
+	},
+	"clickPushToWebdav": {
+		"message": "手动点击推送到WebDAV"
+	},
+	"autoPushToWebdav": {
+		"message": "自动推送到WebDAV"
+	},
+	"clickPullFromWebdav": {
+		"message": "手动点击从WebDAV拉取"
+	},
+	"startPushToWebdavTask": {
+		"message": "开始推送到WebDAV的任务"
+	},
+	"startPullFromWebdavTask": {
+		"message": "开始从WebDAV拉取的任务"
+	},
+	"endPushToWebdavTask": {
+		"message": "推送到WebDAV的任务结束"
+	},
+	"endPullFromWebdavTask": {
+		"message": "从WebDAV拉取的任务完成"
+	},
+	"webdavPushSuccess": {
+		"message": "WebDAV推送成功"
+	},
+	"webdavPushFailed": {
+		"message": "WebDAV推送失败"
+	},
+	"webdavPullSuccess": {
+		"message": "WebDAV拉取成功"
+	},
+	"webdavPullFailed": {
+		"message": "WebDAV拉取失败"
+	},
+	"webdavWriteLocal": {
+		"message": "正在写入本地数据"
+	},
+	"webdavAuthFailed": {
+		"message": "WebDAV认证失败，请检查用户名和密码"
+	},
+	"webdavFileNotFound": {
+		"message": "远端没有找到WebDAV备份文件"
+	},
+	"webdavDirMissing": {
+		"message": "WebDAV目录不存在"
+	},
+	"webdavDirCreated": {
+		"message": "已创建WebDAV目录"
+	},
+	"webdavNetworkError": {
+		"message": "网络错误"
+	},
+	"webdavTimeout": {
+		"message": "请求超时"
+	},
+	"webdavInvalidData": {
+		"message": "远端数据格式错误"
+	},
+	"webdavBusy": {
+		"message": "WebDAV同步任务正在运行"
 	}
 }
