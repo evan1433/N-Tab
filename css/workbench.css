@@ -9,6 +9,10 @@
     z-index: 99;
 }
 
+.organize-bar {
+    margin-bottom: 15px;
+}
+
 .group-amount {
     font-size: 120%;
 }

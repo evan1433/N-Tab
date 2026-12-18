@@ -174,6 +174,10 @@ https://www.google.com | Google
                         <span>${chrome.i18n.getMessage("exportWarn")}</span>
                     </div>
                 </div>
+                <div id="organizeBar" class="organize-bar">
+                    <button id="organizeBySite" type="button"
+                        class="btn btn-default">${getI18nText("organizeBySite", "整理", "Organize")}</button>
+                </div>
                 <div id="tabGroups"></div>
                 <div id="logs"></div>
                 <div id="tabGroupsBak"></div>
@@ -389,6 +393,51 @@ https://www.google.com | Google
 
         // 展示所有标签
         showAllTabs();
+
+        // 按站点整理：把散落在多个分组里的同站标签合并到第一个同站分组
+        document.getElementById('organizeBySite').addEventListener('click', function () {
+            let organizeTitle = getI18nText("organizeBySite", "整理", "Organize");
+            chrome.storage.local.get(null, function (items) {
+                let tabGroups = [];
+                if (items.tabGroups_num >= 1) {
+                    let tabGroupsStr = "";
+                    for (let i = 0; i < items.tabGroups_num; i++) {
+                        tabGroupsStr += items["tabGroups_" + i];
+                    }
+                    try {
+                        tabGroups = JSON.parse(tabGroupsStr);
+                    } catch (e) {
+                        console.error(e);
+                        showAlert(organizeTitle, getI18nText("organizeParseFailed", "读取标签组数据失败！", "Failed to read tab groups!"));
+                        return;
+                    }
+                }
+                let nothingToDoMessage = getI18nText("organizeNothingToDo", "没有可以整理的同站标签。", "No same-site tabs to organize.");
+                if (!Array.isArray(tabGroups) || tabGroups.length === 0) {
+                    showAlert(organizeTitle, nothingToDoMessage);
+                    return;
+                }
+                let summary = analyzeSiteMerge(tabGroups);
+                if (summary.movedTabs === 0) {
+                    showAlert(organizeTitle, nothingToDoMessage);
+                    return;
+                }
+                let confirmMessage = fillMessage(
+                    getI18nText("organizeConfirm", "将把 {moved} 个标签并入 {groups} 个同站分组，并移除空分组，是否继续？", "Move {moved} tabs into {groups} same-site groups and remove empty groups. Continue?"),
+                    {moved: summary.movedTabs, groups: summary.affectedGroups}
+                );
+                showConfirmation(organizeTitle, confirmMessage, function () {
+                    let result = mergeSiteGroups(tabGroups);
+                    saveShardings(result.groups, "object");
+                    showAllTabs();
+                    let doneMessage = fillMessage(
+                        getI18nText("organizeDone", "已移动 {moved} 个标签，移除 {removed} 个空分组。", "Moved {moved} tabs and removed {removed} empty groups."),
+                        {moved: result.movedTabs, removed: result.removedGroups}
+                    );
+                    showAlert(organizeTitle, doneMessage);
+                });
+            });
+        });
 
         // 把从onetab导出的数据导入，不管插件原先是否有数据，有置顶，全部追加到最后
         document.getElementById('importOnetabMode').addEventListener('click', function () {
@@ -784,6 +833,7 @@ https://www.google.com | Google
             // 把当前 hash 清空，才可以再次触发 hashchange 事件，实现多次点击刷新的效果
             window.location.hash = ""
             // 根据不同的 hash 值显示对应的内容
+            $("#organizeBar").addClass("hide");
             switch (currentHash) {
                 case "#home": //打开 首页
                     $("#logs").addClass("hide");
@@ -793,6 +843,7 @@ https://www.google.com | Google
                     $("#importDefault").addClass("hide")
                     $("#exportDefault").addClass("hide")
                     $("#tabGroups").removeClass("hide");
+                    $("#organizeBar").removeClass("hide");
                     // 展示所有标签
                     showAllTabs();
                     break;
@@ -1828,6 +1879,127 @@ https://www.google.com | Google
                 saveShardings([tabGroup], type);
             }
         })
+    }
+
+    // 获取国际化文案；扩展未重载导致新 key 暂时读不到时使用兜底文案，避免界面空白
+    function getI18nText(key, fallbackZh, fallbackEn) {
+        let message = chrome.i18n.getMessage(key);
+        if (message) {
+            return message;
+        }
+        let lang = (navigator.language || "").toLowerCase();
+        return lang.indexOf("zh") === 0 ? fallbackZh : fallbackEn;
+    }
+
+    // 用变量值替换文案中的 {name} 占位符
+    function fillMessage(template, values) {
+        let result = template;
+        for (let key in values) {
+            result = result.split("{" + key + "}").join(String(values[key]));
+        }
+        return result;
+    }
+
+    // 获取站点标识：http/https 取主机名并去掉开头的 www.；其他协议用协议+主机名
+    function getSiteKey(url) {
+        try {
+            let u = new URL(url);
+            if (u.protocol === "http:" || u.protocol === "https:") {
+                let host = u.hostname.toLowerCase();
+                if (host.indexOf("www.") === 0) {
+                    host = host.slice(4);
+                }
+                return host;
+            }
+            return u.protocol + "//" + u.hostname.toLowerCase();
+        } catch (e) {
+            return "other";
+        }
+    }
+
+    // 统计按站点整理的结果，不修改原数据
+    function analyzeSiteMerge(groups) {
+        let targetIndexBySite = Object.create(null);
+        // 第一轮：为每个站点找到第一个非锁定组作为目标组
+        for (let i = 0; i < groups.length; i++) {
+            let group = groups[i];
+            if (group.isLock) {
+                continue;
+            }
+            let tabs = group.tabs || [];
+            for (let j = 0; j < tabs.length; j++) {
+                let site = getSiteKey(tabs[j].url);
+                if (targetIndexBySite[site] === undefined) {
+                    targetIndexBySite[site] = i;
+                }
+            }
+        }
+        // 第二轮：统计需要移动的标签数
+        let movedTabs = 0;
+        let targetIndexes = Object.create(null);
+        for (let i = 0; i < groups.length; i++) {
+            let group = groups[i];
+            if (group.isLock) {
+                continue;
+            }
+            let tabs = group.tabs || [];
+            for (let j = 0; j < tabs.length; j++) {
+                let site = getSiteKey(tabs[j].url);
+                let targetIndex = targetIndexBySite[site];
+                if (targetIndex !== i) {
+                    movedTabs++;
+                    targetIndexes[targetIndex] = true;
+                }
+            }
+        }
+        return {
+            movedTabs: movedTabs,
+            affectedGroups: Object.keys(targetIndexes).length
+        };
+    }
+
+    // 按站点合并：锁定组不参与；保留第一个同站组的分组属性与置顶状态
+    function mergeSiteGroups(groups) {
+        let targetBySite = Object.create(null);
+        let movedTabs = 0;
+        let removedGroups = 0;
+        let result = [];
+        for (let i = 0; i < groups.length; i++) {
+            let group = groups[i];
+            if (group.isLock) {
+                result.push(group);
+                continue;
+            }
+            if (!Array.isArray(group.tabs)) {
+                group.tabs = [];
+            }
+            let remain = [];
+            for (let j = 0; j < group.tabs.length; j++) {
+                let tab = group.tabs[j];
+                let site = getSiteKey(tab.url);
+                let target = targetBySite[site];
+                if (!target) {
+                    targetBySite[site] = group;
+                    remain.push(tab);
+                } else if (target === group) {
+                    remain.push(tab);
+                } else {
+                    target.tabs.push(tab);
+                    movedTabs++;
+                }
+            }
+            group.tabs = remain;
+            if (group.tabs.length > 0) {
+                result.push(group);
+            } else {
+                removedGroups++;
+            }
+        }
+        return {
+            groups: result,
+            movedTabs: movedTabs,
+            removedGroups: removedGroups
+        };
     }
 
     // 展示保存的所有url

@@ -556,5 +556,20 @@
 	},
 	"webdavBusy": {
 		"message": "A WebDAV sync task is already running"
+	},
+	"organizeBySite": {
+		"message": "Organize"
+	},
+	"organizeParseFailed": {
+		"message": "Failed to read tab groups!"
+	},
+	"organizeNothingToDo": {
+		"message": "No same-site tabs to organize."
+	},
+	"organizeConfirm": {
+		"message": "Move {moved} tabs into {groups} same-site groups and remove empty groups. Continue?"
+	},
+	"organizeDone": {
+		"message": "Moved {moved} tabs and removed {removed} empty groups."
 	}
 }
