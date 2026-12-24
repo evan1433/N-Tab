@@ -15,6 +15,9 @@
     let sortableTabList = [];
     let sortableDelTitle;
     let sortableDelTabList = [];
+    let searchDebounceTimer;
+    let searchRequestId = 0;
+    let searchOpen = false;
     // 定义一个n次循环定时器
     let intervalId;
     let usedSeconds;
@@ -177,6 +180,18 @@ https://www.google.com | Google
                 <div id="organizeBar" class="organize-bar">
                     <button id="organizeBySite" type="button"
                         class="btn btn-default">${getI18nText("organizeBySite", "整理", "Organize")}</button>
+                    <button id="searchTabs" type="button"
+                        class="btn btn-default">${getI18nText("searchTabs", "搜索", "Search")}</button>
+                </div>
+                <div id="searchPanel" class="search-panel hide">
+                    <div class="search-bar">
+                        <input id="searchInput" type="search" class="form-control search-input"
+                            placeholder="${getI18nText("searchPlaceholder", "搜索标题、网址或分组名", "Search titles, URLs or group names")}">
+                        <button id="searchClear" type="button"
+                            class="btn btn-default">${getI18nText("searchClose", "关闭", "Close")}</button>
+                    </div>
+                    <div id="searchSummary" class="search-summary"></div>
+                    <div id="searchResults" class="search-results"></div>
                 </div>
                 <div id="tabGroups"></div>
                 <div id="logs"></div>
@@ -393,6 +408,35 @@ https://www.google.com | Google
 
         // 展示所有标签
         showAllTabs();
+
+        // 搜索：展开/收起只读结果面板，输入时即时过滤已收藏的标签
+        document.getElementById('searchTabs').addEventListener('click', function () {
+            if (searchOpen) {
+                closeSearchPanel();
+                return;
+            }
+            searchOpen = true;
+            $("#searchPanel").removeClass("hide");
+            $("#tabGroups").addClass("hide");
+            document.getElementById('searchInput').focus();
+            runSearch();
+        });
+
+        document.getElementById('searchInput').addEventListener('input', function () {
+            clearTimeout(searchDebounceTimer);
+            searchDebounceTimer = setTimeout(runSearch, 100);
+        });
+
+        document.getElementById('searchInput').addEventListener('keydown', function (e) {
+            if (e.key === 'Enter') {
+                clearTimeout(searchDebounceTimer);
+                runSearch();
+            } else if (e.key === 'Escape') {
+                closeSearchPanel();
+            }
+        });
+
+        document.getElementById('searchClear').addEventListener('click', closeSearchPanel);
 
         // 按站点整理：把散落在多个分组里的同站标签合并到第一个同站分组
         document.getElementById('organizeBySite').addEventListener('click', function () {
@@ -834,6 +878,7 @@ https://www.google.com | Google
             window.location.hash = ""
             // 根据不同的 hash 值显示对应的内容
             $("#organizeBar").addClass("hide");
+            closeSearchPanel();
             switch (currentHash) {
                 case "#home": //打开 首页
                     $("#logs").addClass("hide");
@@ -1900,6 +1945,163 @@ https://www.google.com | Google
         return result;
     }
 
+    // 关闭搜索面板并恢复主列表
+    function closeSearchPanel() {
+        searchOpen = false;
+        searchRequestId++;
+        clearTimeout(searchDebounceTimer);
+        $("#searchPanel").addClass("hide");
+        $("#tabGroups").removeClass("hide");
+        let input = document.getElementById('searchInput');
+        if (input) {
+            input.value = "";
+        }
+        let summary = document.getElementById('searchSummary');
+        if (summary) {
+            summary.textContent = "";
+        }
+        let results = document.getElementById('searchResults');
+        if (results) {
+            m.render(results, m('div'));
+        }
+    }
+
+    // 搜索已收藏的标签：匹配标题、URL 和分组名（大小写不敏感）
+    function searchSavedTabs(groups, keyword) {
+        let query = String(keyword || "").trim().toLowerCase();
+        if (!query || !Array.isArray(groups)) {
+            return [];
+        }
+        let results = [];
+        for (let i = 0; i < groups.length; i++) {
+            let group = groups[i];
+            if (!group || !Array.isArray(group.tabs)) {
+                continue;
+            }
+            let groupTitle = group.groupTitle || "";
+            let groupMatch = groupTitle.toLowerCase().indexOf(query) !== -1;
+            for (let j = 0; j < group.tabs.length; j++) {
+                let tab = group.tabs[j];
+                if (!tab) {
+                    continue;
+                }
+                let title = tab.title || "";
+                let url = tab.url || "";
+                if (groupMatch || title.toLowerCase().indexOf(query) !== -1 || url.toLowerCase().indexOf(query) !== -1) {
+                    results.push({
+                        tab: tab,
+                        groupTitle: groupTitle,
+                        groupId: group.id,
+                        groupIndex: i
+                    });
+                }
+            }
+        }
+        return results;
+    }
+
+    // 读取已保存的标签组
+    function loadSavedGroups(callback) {
+        chrome.storage.local.get(null, function (storage) {
+            let groups = [];
+            if (storage.tabGroups_num >= 1) {
+                let tabGroupsStr = "";
+                for (let i = 0; i < storage.tabGroups_num; i++) {
+                    tabGroupsStr += storage["tabGroups_" + i];
+                }
+                try {
+                    groups = JSON.parse(tabGroupsStr);
+                } catch (e) {
+                    console.error(e);
+                    showAlert(getI18nText("searchTabs", "搜索", "Search"), getI18nText("organizeParseFailed", "读取标签组数据失败！", "Failed to read tab groups!"));
+                    return;
+                }
+            }
+            callback(Array.isArray(groups) ? groups : []);
+        });
+    }
+
+    // 执行一次搜索并渲染只读结果
+    function runSearch() {
+        if (!searchOpen) {
+            return;
+        }
+        let input = document.getElementById('searchInput');
+        let resultsEl = document.getElementById('searchResults');
+        let summaryEl = document.getElementById('searchSummary');
+        if (!input || !resultsEl || !summaryEl) {
+            return;
+        }
+        let keyword = input.value.trim();
+        if (!keyword) {
+            summaryEl.textContent = "";
+            m.render(resultsEl, m('div.search-empty', getI18nText("searchHint", "请输入关键词搜索已收藏的标签。", "Enter a keyword to search saved tabs.")));
+            return;
+        }
+        let requestId = ++searchRequestId;
+        loadSavedGroups(function (groups) {
+            if (!searchOpen || requestId !== searchRequestId) {
+                return;
+            }
+            let results = searchSavedTabs(groups, keyword);
+            summaryEl.textContent = fillMessage(
+                getI18nText("searchResultCount", "找到 {count} 个标签", "{count} tabs found"),
+                {count: results.length}
+            );
+            if (results.length === 0) {
+                m.render(resultsEl, m('div.search-empty', getI18nText("searchNoResult", "没有找到相关标签。", "No matching tabs found.")));
+                return;
+            }
+            m.render(resultsEl, results.map(function (item) {
+                return m('div.search-result-item', [
+                    m('div.search-result-title', {
+                        title: (item.tab.title || item.tab.url) + "\n" + (item.tab.url || ""),
+                        onclick: function () {
+                            chrome.tabs.create({url: item.tab.url, active: false});
+                        }
+                    }, item.tab.title || item.tab.url),
+                    m('div.search-result-url', item.tab.url),
+                    m('div.search-result-meta', [
+                        m('span.search-result-group', item.groupTitle || getI18nText("searchUntitledGroup", "未命名分组", "Untitled group")),
+                        ' ',
+                        m('span.search-locate', {
+                            onclick: function () {
+                                locateSearchGroup(item.groupId, item.groupIndex);
+                            }
+                        }, getI18nText("searchLocate", "定位到分组", "Locate group"))
+                    ])
+                ]);
+            }));
+        });
+    }
+
+    // 关闭搜索并跳转高亮到命中的分组
+    function locateSearchGroup(groupId, groupIndex) {
+        closeSearchPanel();
+        loadSavedGroups(function (groups) {
+            let targetIndex = -1;
+            for (let i = 0; i < groups.length; i++) {
+                if (groupId !== undefined && groups[i].id === groupId) {
+                    targetIndex = i;
+                    break;
+                }
+            }
+            if (targetIndex === -1) {
+                targetIndex = groupIndex;
+            }
+            showAllTabs(function () {
+                let target = document.getElementById(String(targetIndex));
+                if (target && target.classList.contains('tabs')) {
+                    target.scrollIntoView({behavior: 'smooth', block: 'center'});
+                    target.classList.add('search-located');
+                    setTimeout(function () {
+                        target.classList.remove('search-located');
+                    }, 2000);
+                }
+            });
+        });
+    }
+
     // 获取站点标识：http/https 取主机名并去掉开头的 www.；其他协议用协议+主机名
     function getSiteKey(url) {
         try {
@@ -2003,7 +2205,7 @@ https://www.google.com | Google
     }
 
     // 展示保存的所有url
-    function showAllTabs() {
+    function showAllTabs(onRendered) {
         chrome.storage.local.get(function (storage) {
             let bridge = [];
             if (storage.tabGroups_num) {
@@ -2318,6 +2520,9 @@ https://www.google.com | Google
 
             // init the app
             m.module(document.getElementById('tabGroups'), {controller: tabs.controller, view: tabs.view});
+            if (typeof onRendered === 'function') {
+                onRendered();
+            }
 
             // 以下是超级拖曳的相关代码
             if (storage.dragType === "dragTitle") {

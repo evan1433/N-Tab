@@ -571,5 +571,29 @@
 	},
 	"organizeDone": {
 		"message": "Moved {moved} tabs and removed {removed} empty groups."
+	},
+	"searchTabs": {
+		"message": "Search"
+	},
+	"searchPlaceholder": {
+		"message": "Search titles, URLs or group names"
+	},
+	"searchClose": {
+		"message": "Close"
+	},
+	"searchHint": {
+		"message": "Enter a keyword to search saved tabs."
+	},
+	"searchNoResult": {
+		"message": "No matching tabs found."
+	},
+	"searchResultCount": {
+		"message": "{count} tabs found"
+	},
+	"searchLocate": {
+		"message": "Locate group"
+	},
+	"searchUntitledGroup": {
+		"message": "Untitled group"
 	}
 }
