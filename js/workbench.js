@@ -2670,7 +2670,7 @@ https://www.google.com | Google
     // 统一的弹窗提示
     function showAlert(title, message) {
         let modalHtml = `
-        <div class="modal fade" id="alertModal" tabindex="-1" role="dialog" aria-labelledby="alertModalLabel" aria-hidden="true">
+        <div class="modal fade" id="alertModal" tabindex="-1" role="dialog" aria-labelledby="alertModalLabel">
           <div class="modal-dialog" role="document">
             <div class="modal-content">
               <div class="modal-header">
@@ -2700,7 +2700,7 @@ https://www.google.com | Google
     // 统一的2次确认弹窗
     function showConfirmation(title, message, onConfirm) {
         let modalHtml = `
-        <div class="modal fade" id="confirmationModal" tabindex="-1" role="dialog" aria-labelledby="confirmationModalLabel" aria-hidden="true">
+        <div class="modal fade" id="confirmationModal" tabindex="-1" role="dialog" aria-labelledby="confirmationModalLabel">
           <div class="modal-dialog" role="document">
             <div class="modal-content">
               <div class="modal-header">
