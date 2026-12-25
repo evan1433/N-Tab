@@ -16,8 +16,7 @@
     let sortableDelTitle;
     let sortableDelTabList = [];
     let searchDebounceTimer;
-    let searchRequestId = 0;
-    let searchOpen = false;
+    let searchKeyword = "";
     // 定义一个n次循环定时器
     let intervalId;
     let usedSeconds;
@@ -180,18 +179,11 @@ https://www.google.com | Google
                 <div id="organizeBar" class="organize-bar">
                     <button id="organizeBySite" type="button"
                         class="btn btn-default">${getI18nText("organizeBySite", "整理", "Organize")}</button>
-                    <button id="searchTabs" type="button"
-                        class="btn btn-default">${getI18nText("searchTabs", "搜索", "Search")}</button>
-                </div>
-                <div id="searchPanel" class="search-panel hide">
-                    <div class="search-bar">
-                        <input id="searchInput" type="search" class="form-control search-input"
-                            placeholder="${getI18nText("searchPlaceholder", "搜索标题、网址或分组名", "Search titles, URLs or group names")}">
-                        <button id="searchClear" type="button"
-                            class="btn btn-default">${getI18nText("searchClose", "关闭", "Close")}</button>
-                    </div>
-                    <div id="searchSummary" class="search-summary"></div>
-                    <div id="searchResults" class="search-results"></div>
+                    <input id="searchInput" type="search" class="form-control search-input"
+                        placeholder="${getI18nText("searchPlaceholder", "搜索标题、网址或分组名", "Search titles, URLs or group names")}">
+                    <button id="searchClear" type="button"
+                        class="btn btn-default hide">${getI18nText("searchClear", "清除", "Clear")}</button>
+                    <span id="searchSummary" class="search-summary"></span>
                 </div>
                 <div id="tabGroups"></div>
                 <div id="logs"></div>
@@ -409,34 +401,23 @@ https://www.google.com | Google
         // 展示所有标签
         showAllTabs();
 
-        // 搜索：展开/收起只读结果面板，输入时即时过滤已收藏的标签
-        document.getElementById('searchTabs').addEventListener('click', function () {
-            if (searchOpen) {
-                closeSearchPanel();
-                return;
-            }
-            searchOpen = true;
-            $("#searchPanel").removeClass("hide");
-            $("#tabGroups").addClass("hide");
-            document.getElementById('searchInput').focus();
-            runSearch();
-        });
-
-        document.getElementById('searchInput').addEventListener('input', function () {
-            clearTimeout(searchDebounceTimer);
-            searchDebounceTimer = setTimeout(runSearch, 100);
-        });
+        // 搜索：首页输入框实时过滤主列表，不改动 storage 中的完整数据
+        document.getElementById('searchInput').addEventListener('input', applySearch);
 
         document.getElementById('searchInput').addEventListener('keydown', function (e) {
             if (e.key === 'Enter') {
-                clearTimeout(searchDebounceTimer);
-                runSearch();
+                refreshSearch();
             } else if (e.key === 'Escape') {
-                closeSearchPanel();
+                document.getElementById('searchInput').value = "";
+                refreshSearch();
             }
         });
 
-        document.getElementById('searchClear').addEventListener('click', closeSearchPanel);
+        document.getElementById('searchClear').addEventListener('click', function () {
+            document.getElementById('searchInput').value = "";
+            refreshSearch();
+            document.getElementById('searchInput').focus();
+        });
 
         // 按站点整理：把散落在多个分组里的同站标签合并到第一个同站分组
         document.getElementById('organizeBySite').addEventListener('click', function () {
@@ -878,7 +859,6 @@ https://www.google.com | Google
             window.location.hash = ""
             // 根据不同的 hash 值显示对应的内容
             $("#organizeBar").addClass("hide");
-            closeSearchPanel();
             switch (currentHash) {
                 case "#home": //打开 首页
                     $("#logs").addClass("hide");
@@ -1945,41 +1925,21 @@ https://www.google.com | Google
         return result;
     }
 
-    // 关闭搜索面板并恢复主列表
-    function closeSearchPanel() {
-        searchOpen = false;
-        searchRequestId++;
-        clearTimeout(searchDebounceTimer);
-        $("#searchPanel").addClass("hide");
-        $("#tabGroups").removeClass("hide");
-        let input = document.getElementById('searchInput');
-        if (input) {
-            input.value = "";
-        }
-        let summary = document.getElementById('searchSummary');
-        if (summary) {
-            summary.textContent = "";
-        }
-        let results = document.getElementById('searchResults');
-        if (results) {
-            m.render(results, m('div'));
-        }
-    }
-
-    // 搜索已收藏的标签：匹配标题、URL 和分组名（大小写不敏感）
-    function searchSavedTabs(groups, keyword) {
+    // 过滤标签组：匹配标题、URL 和分组名（大小写不敏感），保留原始组/标签下标
+    function filterTabGroups(groups, keyword) {
         let query = String(keyword || "").trim().toLowerCase();
-        if (!query || !Array.isArray(groups)) {
-            return [];
+        let result = [];
+        if (!Array.isArray(groups)) {
+            return result;
         }
-        let results = [];
         for (let i = 0; i < groups.length; i++) {
             let group = groups[i];
             if (!group || !Array.isArray(group.tabs)) {
                 continue;
             }
             let groupTitle = group.groupTitle || "";
-            let groupMatch = groupTitle.toLowerCase().indexOf(query) !== -1;
+            let groupMatch = query.length > 0 && groupTitle.toLowerCase().indexOf(query) !== -1;
+            let tabIndices = [];
             for (let j = 0; j < group.tabs.length; j++) {
                 let tab = group.tabs[j];
                 if (!tab) {
@@ -1987,119 +1947,37 @@ https://www.google.com | Google
                 }
                 let title = tab.title || "";
                 let url = tab.url || "";
-                if (groupMatch || title.toLowerCase().indexOf(query) !== -1 || url.toLowerCase().indexOf(query) !== -1) {
-                    results.push({
-                        tab: tab,
-                        groupTitle: groupTitle,
-                        groupId: group.id,
-                        groupIndex: i
-                    });
+                if (!query || groupMatch || title.toLowerCase().indexOf(query) !== -1 || url.toLowerCase().indexOf(query) !== -1) {
+                    tabIndices.push(j);
                 }
             }
-        }
-        return results;
-    }
-
-    // 读取已保存的标签组
-    function loadSavedGroups(callback) {
-        chrome.storage.local.get(null, function (storage) {
-            let groups = [];
-            if (storage.tabGroups_num >= 1) {
-                let tabGroupsStr = "";
-                for (let i = 0; i < storage.tabGroups_num; i++) {
-                    tabGroupsStr += storage["tabGroups_" + i];
-                }
-                try {
-                    groups = JSON.parse(tabGroupsStr);
-                } catch (e) {
-                    console.error(e);
-                    showAlert(getI18nText("searchTabs", "搜索", "Search"), getI18nText("organizeParseFailed", "读取标签组数据失败！", "Failed to read tab groups!"));
-                    return;
-                }
+            if (tabIndices.length > 0 || (!query && group.tabs.length === 0)) {
+                result.push({
+                    group: group,
+                    groupIndex: i,
+                    tabIndices: tabIndices
+                });
             }
-            callback(Array.isArray(groups) ? groups : []);
-        });
+        }
+        return result;
     }
 
-    // 执行一次搜索并渲染只读结果
-    function runSearch() {
-        if (!searchOpen) {
-            return;
-        }
+    // 立即按当前输入框内容刷新主列表
+    function refreshSearch() {
+        clearTimeout(searchDebounceTimer);
         let input = document.getElementById('searchInput');
-        let resultsEl = document.getElementById('searchResults');
-        let summaryEl = document.getElementById('searchSummary');
-        if (!input || !resultsEl || !summaryEl) {
-            return;
+        let clearBtn = document.getElementById('searchClear');
+        searchKeyword = input ? input.value.trim() : "";
+        if (clearBtn) {
+            clearBtn.classList.toggle('hide', searchKeyword.length === 0);
         }
-        let keyword = input.value.trim();
-        if (!keyword) {
-            summaryEl.textContent = "";
-            m.render(resultsEl, m('div.search-empty', getI18nText("searchHint", "请输入关键词搜索已收藏的标签。", "Enter a keyword to search saved tabs.")));
-            return;
-        }
-        let requestId = ++searchRequestId;
-        loadSavedGroups(function (groups) {
-            if (!searchOpen || requestId !== searchRequestId) {
-                return;
-            }
-            let results = searchSavedTabs(groups, keyword);
-            summaryEl.textContent = fillMessage(
-                getI18nText("searchResultCount", "找到 {count} 个标签", "{count} tabs found"),
-                {count: results.length}
-            );
-            if (results.length === 0) {
-                m.render(resultsEl, m('div.search-empty', getI18nText("searchNoResult", "没有找到相关标签。", "No matching tabs found.")));
-                return;
-            }
-            m.render(resultsEl, results.map(function (item) {
-                return m('div.search-result-item', [
-                    m('div.search-result-title', {
-                        title: (item.tab.title || item.tab.url) + "\n" + (item.tab.url || ""),
-                        onclick: function () {
-                            chrome.tabs.create({url: item.tab.url, active: false});
-                        }
-                    }, item.tab.title || item.tab.url),
-                    m('div.search-result-url', item.tab.url),
-                    m('div.search-result-meta', [
-                        m('span.search-result-group', item.groupTitle || getI18nText("searchUntitledGroup", "未命名分组", "Untitled group")),
-                        ' ',
-                        m('span.search-locate', {
-                            onclick: function () {
-                                locateSearchGroup(item.groupId, item.groupIndex);
-                            }
-                        }, getI18nText("searchLocate", "定位到分组", "Locate group"))
-                    ])
-                ]);
-            }));
-        });
+        showAllTabs();
     }
 
-    // 关闭搜索并跳转高亮到命中的分组
-    function locateSearchGroup(groupId, groupIndex) {
-        closeSearchPanel();
-        loadSavedGroups(function (groups) {
-            let targetIndex = -1;
-            for (let i = 0; i < groups.length; i++) {
-                if (groupId !== undefined && groups[i].id === groupId) {
-                    targetIndex = i;
-                    break;
-                }
-            }
-            if (targetIndex === -1) {
-                targetIndex = groupIndex;
-            }
-            showAllTabs(function () {
-                let target = document.getElementById(String(targetIndex));
-                if (target && target.classList.contains('tabs')) {
-                    target.scrollIntoView({behavior: 'smooth', block: 'center'});
-                    target.classList.add('search-located');
-                    setTimeout(function () {
-                        target.classList.remove('search-located');
-                    }, 2000);
-                }
-            });
-        });
+    // 输入时防抖刷新
+    function applySearch() {
+        clearTimeout(searchDebounceTimer);
+        searchDebounceTimer = setTimeout(refreshSearch, 100);
     }
 
     // 获取站点标识：http/https 取主机名并去掉开头的 www.；其他协议用协议+主机名
@@ -2205,7 +2083,7 @@ https://www.google.com | Google
     }
 
     // 展示保存的所有url
-    function showAllTabs(onRendered) {
+    function showAllTabs() {
         chrome.storage.local.get(function (storage) {
             let bridge = [];
             if (storage.tabGroups_num) {
@@ -2232,9 +2110,26 @@ https://www.google.com | Google
             }
             let tabs = {}, // to-be module
                 tabGroups = bridge || [], // tab groups
+                viewEntries = filterTabGroups(tabGroups, searchKeyword),
                 opts = storage.options || {
                     deleteTabOnOpen: 'no'
                 };
+
+            let summaryEl = document.getElementById('searchSummary');
+            if (summaryEl) {
+                if (searchKeyword) {
+                    let matchedTabs = 0;
+                    for (let k = 0; k < viewEntries.length; k++) {
+                        matchedTabs += viewEntries[k].tabIndices.length;
+                    }
+                    summaryEl.textContent = fillMessage(
+                        getI18nText("searchResultCount", "找到 {count} 个标签", "{count} tabs found"),
+                        {count: matchedTabs}
+                    );
+                } else {
+                    summaryEl.textContent = "";
+                }
+            }
 
             function saveTabGroups(json) {
                 saveShardings(json, "object");
@@ -2246,26 +2141,31 @@ https://www.google.com | Google
 
             // model entity
             // 'data' is meant to be a tab group object from localStorage
-            tabs.TabGroup = function (data) {
+            tabs.TabGroup = function (data, originalIndex, tabIndices) {
                 this.date = m.prop(data.date);
                 this.id = m.prop(data.id);
-                this.tabs = m.prop(data.tabs);
+                this.tabs = m.prop(tabIndices.map(function (ti) {
+                    return data.tabs[ti];
+                }));
                 this.isLock = m.prop(data.isLock);
                 this.groupTitle = m.prop(data.groupTitle)
                 this.isPined = m.prop(data.isPined)
+                this.originalIndex = originalIndex;
+                this.tabIndices = tabIndices;
             };
 
             // alias for Array
             tabs.TabGroupsList = Array;
 
-            // view-model
+            // view-model：入参为显示下标，内部映射到 tabGroups 的原始下标
             tabs.vm = new function () {
                 let vm = {};
                 vm.init = function () {
                     // list of tab groups
                     vm.list = new tabs.TabGroupsList();
 
-                    vm.rmGroup = function (groupIndex) {
+                    vm.rmGroup = function (viewIndex) {
+                        let groupIndex = vm.list[viewIndex].originalIndex;
                         // remove from localStorage
                         let delTabGroups = tabGroups.splice(groupIndex, 1);
                         // save
@@ -2278,7 +2178,7 @@ https://www.google.com | Google
                         showAllTabs();
                     };
 
-                    vm.moveGroup = function (index, tindex) {
+                    vm.moveGroupByOriginal = function (index, tindex) {
                         if (index > tindex) {
                             tabGroups.splice(tindex, 0, tabGroups[index]);
                             tabGroups.splice(index + 1, 1);
@@ -2290,7 +2190,15 @@ https://www.google.com | Google
                         }
                     };
 
-                    vm.updateGroup = function (index, groupInfo) {
+                    vm.moveGroup = function (viewIndex, targetViewIndex) {
+                        vm.moveGroupByOriginal(
+                            vm.list[viewIndex].originalIndex,
+                            vm.list[targetViewIndex].originalIndex
+                        );
+                    };
+
+                    vm.updateGroup = function (viewIndex, groupInfo) {
+                        let index = vm.list[viewIndex].originalIndex;
                         let isLock = groupInfo.isLock
                         let toTop = groupInfo.toTop
                         let groupTitle = groupInfo.groupTitle
@@ -2302,7 +2210,7 @@ https://www.google.com | Google
                         if (toTop !== undefined) {
                             if (toTop) {
                                 tabGroups[index].isPined = toTop
-                                tabs.vm.moveGroup(index, 0)
+                                vm.moveGroupByOriginal(index, 0)
                                 showAllTabs();
                             } else {
                                 let count = 0;
@@ -2314,7 +2222,7 @@ https://www.google.com | Google
                                     count++;
                                 }
                                 tabGroups[index].isPined = toTop
-                                tabs.vm.moveGroup(index, count - 1)
+                                vm.moveGroupByOriginal(index, count - 1)
                                 showAllTabs();
                             }
                         }
@@ -2325,8 +2233,10 @@ https://www.google.com | Google
                         }
                     };
 
-                    vm.rmTab = function (groupIndex, index) {
-                        let delTabs = tabGroups[groupIndex].tabs.splice(index, 1);
+                    vm.rmTab = function (viewGroupIndex, viewIndex) {
+                        let groupIndex = vm.list[viewGroupIndex].originalIndex;
+                        let tabIndex = vm.list[viewGroupIndex].tabIndices[viewIndex];
+                        let delTabs = tabGroups[groupIndex].tabs.splice(tabIndex, 1);
                         // save
                         saveTabGroups(tabGroups);
                         // save deleted tabs
@@ -2334,20 +2244,24 @@ https://www.google.com | Google
                         showAllTabs();
                     };
 
-                    vm.moveTab = function (groupIndex, index, tgroupIndex, tindex) {
+                    vm.moveTab = function (viewGroupIndex, viewIndex, targetViewGroupIndex, targetViewIndex) {
+                        let groupIndex = vm.list[viewGroupIndex].originalIndex;
+                        let tabIndex = vm.list[viewGroupIndex].tabIndices[viewIndex];
+                        let tgroupIndex = vm.list[targetViewGroupIndex].originalIndex;
+                        let tindex = vm.list[targetViewGroupIndex].tabIndices[targetViewIndex];
                         if (groupIndex === tgroupIndex) {
-                            if (index > tindex) {
-                                tabGroups[groupIndex].tabs.splice(tindex, 0, tabGroups[groupIndex].tabs[index]);
-                                tabGroups[groupIndex].tabs.splice(index + 1, 1);
+                            if (tabIndex > tindex) {
+                                tabGroups[groupIndex].tabs.splice(tindex, 0, tabGroups[groupIndex].tabs[tabIndex]);
+                                tabGroups[groupIndex].tabs.splice(tabIndex + 1, 1);
                                 saveTabGroups(tabGroups);
                             } else {
-                                tabGroups[groupIndex].tabs.splice(tindex + 1, 0, tabGroups[groupIndex].tabs[index]);
-                                tabGroups[groupIndex].tabs.splice(index, 1);
+                                tabGroups[groupIndex].tabs.splice(tindex + 1, 0, tabGroups[groupIndex].tabs[tabIndex]);
+                                tabGroups[groupIndex].tabs.splice(tabIndex, 1);
                                 saveTabGroups(tabGroups);
                             }
                         } else {
-                            tabGroups[tgroupIndex].tabs.splice(tindex, 0, tabGroups[groupIndex].tabs[index]);
-                            tabGroups[groupIndex].tabs.splice(index, 1);
+                            tabGroups[tgroupIndex].tabs.splice(tindex, 0, tabGroups[groupIndex].tabs[tabIndex]);
+                            tabGroups[groupIndex].tabs.splice(tabIndex, 1);
                             saveTabGroups(tabGroups);
                         }
                     };
@@ -2356,15 +2270,18 @@ https://www.google.com | Google
             };
 
             tabs.controller = function () {
-                let i;
                 tabs.vm.init();
-                for (i = 0; i < tabGroups.length; i += 1) {
-                    tabs.vm.list.push(new tabs.TabGroup(tabGroups[i]));
+                for (let i = 0; i < viewEntries.length; i += 1) {
+                    let entry = viewEntries[i];
+                    tabs.vm.list.push(new tabs.TabGroup(entry.group, entry.groupIndex, entry.tabIndices));
                 }
             };
 
             tabs.view = function () {
                 if (tabs.vm.list.length === 0) {
+                    if (searchKeyword) {
+                        return m('div', [m('div.search-empty', getI18nText("searchNoResult", "没有找到相关标签。", "No matching tabs found."))]);
+                    }
                     return m('div', [m('div.jumbotron', [m('div', {style: "text-align:center; margin-bottom:50px"}, `${chrome.i18n.getMessage("noTabs")}`)])])
                 }
                 // foreach tab group
@@ -2520,9 +2437,6 @@ https://www.google.com | Google
 
             // init the app
             m.module(document.getElementById('tabGroups'), {controller: tabs.controller, view: tabs.view});
-            if (typeof onRendered === 'function') {
-                onRendered();
-            }
 
             // 以下是超级拖曳的相关代码
             if (storage.dragType === "dragTitle") {
@@ -2568,7 +2482,7 @@ https://www.google.com | Google
                     sortableTitle.option("disabled", true);
                 }
                 sortableTabList.length = 0;
-                for (j = 0; j < bridge.length; j += 1) {
+                for (j = 0; j < tabs.vm.list.length; j += 1) {
                     let sortableTab = Sortable.create(document.getElementById("tabs_" + j), {
                         group: {
                             name: "tabs", pull: true, put: true
@@ -2590,6 +2504,16 @@ https://www.google.com | Google
                     sortableTabList.push(sortableTab);
                 }
 
+            }
+
+            // 搜索态禁用拖拽，避免过滤后的显示下标影响排序语义
+            if (searchKeyword) {
+                if (typeof sortableTitle !== "undefined") {
+                    sortableTitle.option("disabled", true);
+                }
+                for (let k = 0; k < sortableTabList.length; k += 1) {
+                    sortableTabList[k].option("disabled", true);
+                }
             }
 
         });

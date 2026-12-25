@@ -572,28 +572,16 @@
 	"organizeDone": {
 		"message": "已移动 {moved} 个标签，移除 {removed} 个空分组。"
 	},
-	"searchTabs": {
-		"message": "搜索"
-	},
 	"searchPlaceholder": {
 		"message": "搜索标题、网址或分组名"
 	},
-	"searchClose": {
-		"message": "关闭"
-	},
-	"searchHint": {
-		"message": "请输入关键词搜索已收藏的标签。"
+	"searchClear": {
+		"message": "清除"
 	},
 	"searchNoResult": {
 		"message": "没有找到相关标签。"
 	},
 	"searchResultCount": {
 		"message": "找到 {count} 个标签"
-	},
-	"searchLocate": {
-		"message": "定位到分组"
-	},
-	"searchUntitledGroup": {
-		"message": "未命名分组"
 	}
 }
